@@ -76,7 +76,7 @@ def test_role_deal_rejects_counts_outside_supported_range(player_count: int) -> 
 
 
 @pytest.mark.parametrize("player_count", [5, 6])
-def test_fascist_knows_hitler_but_hitler_does_not_know_fascists(
+def test_fascist_and_hitler_know_their_teammates_in_small_games(
     player_count: int,
 ) -> None:
     roles = [FASCIST, HITLER, *([LIBERAL] * (player_count - 2))]
@@ -86,12 +86,12 @@ def test_fascist_knows_hitler_but_hitler_does_not_know_fascists(
     hitler_briefing = private_role_briefing(roles, names, 1)
 
     assert "Player 1 (Гітлер)" in fascist_briefing
-    assert "не знаєте їхніх ідентичностей" in hitler_briefing
-    assert "Player 0" not in hitler_briefing
+    assert "Ваші товариші-фашисти" in hitler_briefing
+    assert "Player 0" in hitler_briefing
 
 
 @pytest.mark.parametrize("player_count", [7, 10])
-def test_fascist_and_hitler_know_their_teammates_in_larger_games(
+def test_fascists_know_hitler_but_hitler_does_not_know_fascists_in_large_games(
     player_count: int,
 ) -> None:
     roles = [FASCIST, FASCIST, HITLER, *([LIBERAL] * (player_count - 3))]
@@ -105,8 +105,9 @@ def test_fascist_and_hitler_know_their_teammates_in_larger_games(
     assert "Player 2 (Гітлер)" in first_fascist
     assert "Player 0" in second_fascist
     assert "Player 2" in second_fascist
-    assert "Player 0" in hitler
-    assert "Player 1" in hitler
+    assert "не знаєте їхніх ідентичностей" in hitler
+    assert "Player 0" not in hitler
+    assert "Player 1" not in hitler
 
 
 def test_room_lifecycle_and_database_persistence(tmp_path) -> None:
