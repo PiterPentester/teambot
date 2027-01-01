@@ -51,7 +51,7 @@ spec:
               mountPath: /data
       containers:
         - name: teambot
-          image: ghcr.io/piterpentester/teambot:a4ba071a
+          image: ghcr.io/piterpentester/teambot:947ddad7
           imagePullPolicy: Always
           env:
             - name: TELEGRAM_BOT_TOKEN
