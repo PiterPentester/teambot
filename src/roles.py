@@ -1,13 +1,13 @@
 import random
 
-LIBERAL = "Liberal"
-FASCIST = "Fascist"
-HITLER = "Hitler"
+LIBERAL = "Ліберал"
+FASCIST = "Фашист"
+HITLER = "Гітлер"
 
 
 def deal_roles(player_count: int) -> list[str]:
     if not 5 <= player_count <= 20:
-        raise ValueError("Player count must be between 5 and 20.")
+        raise ValueError("Кількість гравців має бути від 5 до 20.")
 
     if player_count <= 6:
         fascist_count = 1
@@ -31,28 +31,28 @@ def private_role_briefing(
     roles: list[str], player_names: list[str], player_index: int
 ) -> str:
     if len(roles) != len(player_names):
-        raise ValueError("There must be one player name for every role.")
+        raise ValueError("Для кожної ролі має бути одне ім’я гравця.")
     if not 0 <= player_index < len(roles):
-        raise ValueError("Player index is outside the dealt roster.")
+        raise ValueError("Індекс гравця виходить за межі розданого складу.")
 
     role = roles[player_index]
-    message = f"Your Secret Hitler role is: {role}."
+    message = f"Ваша роль у Secret Hitler: {role}."
     if role == FASCIST:
         team = [
-            f"{name} (Hitler)" if teammate_role == HITLER else name
+            f"{name} (Гітлер)" if teammate_role == HITLER else name
             for index, (name, teammate_role) in enumerate(zip(player_names, roles))
             if index != player_index and teammate_role in (FASCIST, HITLER)
         ]
-        message += " Your Fascist team, including Hitler: " + ", ".join(team) + "."
-    elif role == HITLER and len(roles) <= 6:
         message += (
-            " The Fascists know who you are, but you do not know their identities."
+            " Ваша команда фашистів, включно з Гітлером: " + ", ".join(team) + "."
         )
+    elif role == HITLER and len(roles) <= 6:
+        message += " Фашисти знають, хто ви, але ви не знаєте їхніх ідентичностей."
     elif role == HITLER:
         fascists = [
             name
             for name, teammate_role in zip(player_names, roles)
             if teammate_role == FASCIST
         ]
-        message += " Your Fascist teammates are: " + ", ".join(fascists) + "."
+        message += " Ваші товариші-фашисти: " + ", ".join(fascists) + "."
     return message

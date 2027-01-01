@@ -41,7 +41,7 @@ def test_role_distribution(player_count: int, fascist_count: int) -> None:
 
 @pytest.mark.parametrize("player_count", [4, 21])
 def test_role_deal_rejects_counts_outside_supported_range(player_count: int) -> None:
-    with pytest.raises(ValueError, match="between 5 and 20"):
+    with pytest.raises(ValueError, match="від 5 до 20"):
         deal_roles(player_count)
 
 
@@ -55,8 +55,8 @@ def test_fascist_knows_hitler_but_hitler_does_not_know_fascists(
     fascist_briefing = private_role_briefing(roles, names, 0)
     hitler_briefing = private_role_briefing(roles, names, 1)
 
-    assert "Player 1 (Hitler)" in fascist_briefing
-    assert "do not know their identities" in hitler_briefing
+    assert "Player 1 (Гітлер)" in fascist_briefing
+    assert "не знаєте їхніх ідентичностей" in hitler_briefing
     assert "Player 0" not in hitler_briefing
 
 
@@ -72,7 +72,7 @@ def test_fascist_and_hitler_know_their_teammates_in_larger_games(
     hitler = private_role_briefing(roles, names, 2)
 
     assert "Player 1" in first_fascist
-    assert "Player 2 (Hitler)" in first_fascist
+    assert "Player 2 (Гітлер)" in first_fascist
     assert "Player 0" in second_fascist
     assert "Player 2" in second_fascist
     assert "Player 0" in hitler
@@ -92,15 +92,15 @@ def test_room_lifecycle_and_database_persistence(tmp_path) -> None:
     assert not store.add_player(room.chat_id, players[0])
     for player in players[1:5]:
         assert store.add_player(room.chat_id, player)
-    with pytest.raises(ValueError, match="until the room is full"):
+    with pytest.raises(ValueError, match="до заповнення кімнати"):
         store.start_game(room.chat_id)
     assert store.add_player(room.chat_id, players[5])
-    with pytest.raises(ValueError, match="Remove players first"):
+    with pytest.raises(ValueError, match="Спочатку видаліть гравців"):
         store.set_player_limit(room.chat_id, 5)
 
     started_room = store.start_game(room.chat_id)
     assert started_room.status == "started"
-    with pytest.raises(ValueError, match="game has started"):
+    with pytest.raises(ValueError, match="Гра вже розпочалася"):
         store.add_player(room.chat_id, Player(user_id=20, name="Extra", username=None))
 
     reopened_store = RoomStore(database_path)
@@ -121,7 +121,7 @@ def test_room_size_is_limited_to_five_through_twenty(tmp_path) -> None:
     store = RoomStore(tmp_path / "rooms.sqlite3")
 
     for count in (4, 21):
-        with pytest.raises(ValueError, match="between 5 and 20"):
+        with pytest.raises(ValueError, match="від 5 до 20"):
             store.create_room(chat_id=count, host_id=1, player_limit=count)
 
 
@@ -172,7 +172,7 @@ def test_room_invite_rejects_group_chat(tmp_path) -> None:
     assert not created
     assert store.get_room(-100) is None
     message.reply_text.assert_awaited_once_with(
-        "Create a room in a private chat with this bot."
+        "Створіть кімнату в приватному чаті з цим ботом."
     )
 
 

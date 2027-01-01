@@ -1,75 +1,70 @@
-# Secret Hitler Telegram Bot
+# Telegram-бот для Secret Hitler
 
-A small Telegram bot for creating a player roster, sharing a join link, and privately dealing Secret Hitler roles. The game itself is played offline.
+Невеликий Telegram-бот для створення списку гравців, поширення посилання для приєднання та приватної видачі ролей Secret Hitler. Сама гра проводиться офлайн.
 
-## Setup
+## Налаштування
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
-2. Copy `.env.example` to `.env` and set `TELEGRAM_BOT_TOKEN`.
-3. Start the bot with `uv run python src/main.py`.
-4. Open a private chat with the bot and run `/newgame`. Choose 5-20 players from the menu (or use `/newgame 8` as a shortcut).
-5. Send the returned join link to each player. Players open it and press **Start** in their private chat with the bot.
-6. When the room is full, run `/startgame` in your private chat with the bot.
+1. Створіть бота через [@BotFather](https://t.me/BotFather) і скопіюйте його токен.
+2. Скопіюйте `.env.example` у `.env` та встановіть `TELEGRAM_BOT_TOKEN`.
+3. Запустіть бота командою `uv run python src/main.py`.
+4. Відкрийте приватний чат із ботом і виконайте `/newgame`. У меню оберіть від 5 до 20 гравців (або скористайтеся `/newgame 8`).
+5. Надішліть отримане посилання кожному гравцю. Гравці відкривають його та натискають **Старт** у приватному чаті з ботом.
+6. Коли кімната заповниться, виконайте `/startgame` у приватному чаті з ботом.
 
-The room creator is the host and is the only person who can manage it. No Telegram group is needed; room management and role delivery happen in private chats, while the game itself is played offline. All room state and rosters are stored in SQLite. Set `DATABASE_PATH` to choose the database location; keep that file on persistent storage when deploying.
+Створювач кімнати є ведучим і єдиною особою, яка може керувати нею. Telegram-група не потрібна: керування кімнатою та надсилання ролей відбуваються в приватних чатах, а сама гра проводиться офлайн. Усі дані кімнат і списки гравців зберігаються в SQLite. Змінна `DATABASE_PATH` задає розташування бази даних; на сервері цей файл потрібно зберігати на постійному сховищі.
 
-The room link message includes inline buttons for room status, the player roster, changing the player count, starting or restarting the game, and closing the room. Closing asks for confirmation. The same actions are also available as commands.
+Повідомлення з посиланням містить вбудовані кнопки для перегляду стану кімнати, списку гравців, зміни кількості гравців, запуску або перезапуску гри та закриття кімнати. Закриття потребує підтвердження. Такі самі дії доступні через команди.
 
-## Commands
+## Команди
 
-- `/newgame` — open a menu to choose 5–20 players and create a room. `/newgame <5-20>` is a shortcut.
-- `/room` — show the current roster count, status, and invite link.
-- `/players` — list joined players and their Telegram IDs.
-- `/add <user ID>` — add a player by numeric Telegram user ID.
-- `/remove <user ID>` — remove a player by numeric Telegram user ID.
-- `/setcount <5-20>` — change the room size before the game starts.
-- `/startgame` — privately send one role to each player when the room is full.
-- `/restart` — make the room available for another deal while keeping its roster.
-- `/closegame` — delete the room and roster.
-- `/help` — show instructions.
+- `/newgame` — відкрити меню вибору від 5 до 20 гравців і створити кімнату. Скорочення: `/newgame <5-20>`.
+- `/room` — показати поточний склад, стан і посилання для приєднання.
+- `/players` — показати список гравців і їхні числові ID у Telegram.
+- `/add <ID користувача>` — додати гравця за числовим ID у Telegram.
+- `/remove <ID користувача>` — видалити гравця за числовим ID у Telegram.
+- `/setcount <5-20>` — змінити розмір кімнати до початку гри.
+- `/startgame` — приватно надіслати роль кожному гравцю, коли кімната заповнена.
+- `/restart` — зробити кімнату знову доступною для роздачі, зберігши склад.
+- `/closegame` — видалити кімнату та склад.
+- `/help` — показати інструкції.
 
-Players need to start the bot before it can send them a private role. If a role delivery fails, some other players may already have received theirs; everyone should ignore that deal, fix access, and the host should run `/restart` before dealing again.
+Гравці мають спочатку натиснути «Старт» у чаті з ботом, інакше бот не зможе надіслати їм роль приватно. Якщо надсилання ролі не вдається, частина гравців могла її вже отримати; усім варто проігнорувати таку роздачу, відновити доступ до бота, а ведучому виконати `/restart` перед повторною роздачею.
 
-## Role distribution
+## Розподіл ролей
 
-For 5-10 players, roles follow the standard base-game distribution. For 11-20 players, this bot uses a house-rule extension: it keeps one Hitler and rounds the Fascist count to about 35% of the remaining players; all other players are Liberals. The game itself supports up to 10 players in its standard rules, so larger rooms require a group-agreed variant.
+У іграх із 5–10 гравців ролі розподіляються за стандартним розподілом базової гри. Для 11–20 гравців бот використовує додаткове домашнє правило: залишає одного Гітлера і округлює кількість фашистів приблизно до 35% решти гравців; усі інші гравці стають лібералами. Стандартні правила гри розраховані максимум на 10 гравців, тому великі кімнати потребують окремого правила, узгодженого групою.
 
-Private role messages include faction information: in 5-6 player games, Fascists know the Fascist team and Hitler, but Hitler is not told the Fascists' identities; from 7 players onward, Hitler and the Fascists are told each other's identities.
+Приватні повідомлення містять інформацію про фракцію: у грі на 5–6 гравців фашисти знають інших фашистів і Гітлера, але Гітлер не знає ідентичності фашистів; від 7 гравців Гітлер і фашисти знають один одного.
 
 ## Docker
 
-Build the image, then run it with a persistent volume and an environment file:
+Зберіть образ і запустіть його з постійним томом та файлом змінних середовища:
 
 ```sh
 docker build -t teambot .
 docker run --rm --name teambot --env-file .env -v teambot-data:/data teambot
 ```
 
-## Deploy to K3s on an Orange Pi
+## Розгортання в K3s на Orange Pi
 
-The bot only makes outbound Telegram API requests, so it does not need a Kubernetes Service, ingress, or open inbound ports. The deployment uses one replica and a persistent volume for its SQLite database.
+Бот лише надсилає вихідні запити до API Telegram, тому не потребує Kubernetes Service, ingress або відкритих вхідних портів. Розгортання використовує один екземпляр і постійний том для бази даних SQLite.
 
-1. Confirm the board runs a 64-bit OS: `uname -m` should report `aarch64`. The GitHub Actions workflow publishes `linux/arm64` images.
-2. Push the project to GitHub and let the workflow publish the image to GHCR. Set the GHCR package visibility to **Public** for the simplest deployment. The workflow updates `k8s/deployment.yaml` to the published commit image on the default branch.
-3. On the Orange Pi, clone or pull the repository and enter its directory. Create the namespace:
-
-   ```sh
-   kubectl apply -f k8s/namespace.yaml
-   ```
-
-4. Create a local `.env` file containing only `TELEGRAM_BOT_TOKEN=...` (do not commit it), then create/update the Kubernetes Secret without printing its value:
+1. Переконайтеся, що на платі встановлена 64-бітна ОС: `uname -m` має показати `aarch64`. GitHub Actions публікує образи для `linux/arm64`.
+2. Надішліть проєкт на GitHub, щоб workflow опублікував образ у GHCR. Для найпростішого розгортання встановіть видимість пакета GHCR як **Public**. Workflow оновлює образ за поточним комітом у `k8s/deployment.yaml` для гілки за замовчуванням.
+3. На Orange Pi клонуйте або оновіть репозиторій і перейдіть до його каталогу.
+4. Створіть локальний файл `.env`, який містить лише `TELEGRAM_BOT_TOKEN=...` (не додавайте його до Git), потім створіть або оновіть Kubernetes Secret, не виводячи значення токена:
 
    ```sh
-   kubectl -n teambot create secret generic teambot-secrets \
+   kubectl create secret generic teambot-secrets \
      --from-env-file=.env --dry-run=client -o yaml | kubectl apply -f -
    ```
 
-5. Apply the workload and wait for it to start:
+5. Застосуйте workload і дочекайтеся запуску:
 
    ```sh
    kubectl apply -f k8s/deployment.yaml
-   kubectl -n teambot rollout status deployment/teambot
-   kubectl -n teambot logs -f deployment/teambot
+   kubectl rollout status deployment/teambot
+   kubectl logs -f deployment/teambot
    ```
 
-K3s normally provides the `local-path` storage class by default; the claim uses the cluster's default class. Check `kubectl get storageclass` if the claim remains `Pending`. To deploy a newer image later, pull the updated repository on the Pi and re-apply `k8s/deployment.yaml`. If the GHCR package is private, configure an `imagePullSecret` for the deployment as well.
+K3s зазвичай надає storage class `local-path` за замовчуванням; для claim використовується типове сховище класу. Перевірте `kubectl get storageclass`, якщо claim залишиться в стані `Pending`. Для розгортання новішого образу оновіть репозиторій на Pi і повторно застосуйте `k8s/deployment.yaml`. Якщо пакет GHCR приватний, налаштуйте `imagePullSecret` для розгортання.

@@ -19,19 +19,19 @@ from room_store import Player, Room, RoomStore, validate_player_count
 logger = logging.getLogger(__name__)
 
 HELP_TEXT = (
-    "Create and manage a game in a private chat with this bot:\n"
-    "/newgame - choose a player count and create a room\n"
-    "/newgame <5-20> - create a room directly\n"
-    "/room - show room status and join link\n"
-    "/players - list players\n"
-    "/add <user ID> - add a player by numeric Telegram user ID\n"
-    "/remove <user ID> - remove a player by numeric Telegram user ID\n"
-    "/setcount <5-20> - change the room size\n"
-    "/startgame - privately deal roles when the room is full\n"
-    "/restart - reset the game and keep the roster\n"
-    "/closegame - delete the room and its roster\n\n"
-    "Use the buttons below the room link for common host actions. "
-    "Players must open the shared link and press Start before roles can be sent."
+    "Створюйте та керуйте гру в приватному чаті з цим ботом:\n"
+    "/newgame — обрати кількість гравців і створити кімнату\n"
+    "/newgame <5-20> — одразу створити кімнату\n"
+    "/room — показати стан кімнати та посилання для приєднання\n"
+    "/players — показати список гравців\n"
+    "/add <ID користувача> — додати гравця за числовим ID у Telegram\n"
+    "/remove <ID користувача> — видалити гравця за числовим ID у Telegram\n"
+    "/setcount <5-20> — змінити розмір кімнати\n"
+    "/startgame — таємно роздати ролі, коли кімната заповнена\n"
+    "/restart — скинути гру, зберігши склад\n"
+    "/closegame — видалити кімнату та її склад\n\n"
+    "Для звичайних діях ведучого використовуйте кнопки під посиланням на кімнату. "
+    "Гравці мають відкрити спільне посилання й натиснути «Старт», перш ніж можна буде надсилати ролі."
 )
 
 
@@ -39,25 +39,29 @@ def host_control_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton("Room status", callback_data="host:room"),
-                InlineKeyboardButton("Players", callback_data="host:players"),
+                InlineKeyboardButton("Стан кімнати", callback_data="host:room"),
+                InlineKeyboardButton("Гравці", callback_data="host:players"),
             ],
             [
-                InlineKeyboardButton("Start game", callback_data="host:startgame"),
-                InlineKeyboardButton("Restart", callback_data="host:restart"),
+                InlineKeyboardButton("Розпочати гру", callback_data="host:startgame"),
+                InlineKeyboardButton("Перезапуск", callback_data="host:restart"),
             ],
-            [InlineKeyboardButton("Set player count", callback_data="host:setcount")],
-            [InlineKeyboardButton("Close room", callback_data="host:close")],
+            [
+                InlineKeyboardButton(
+                    "Змінити кількість гравців", callback_data="host:setcount"
+                )
+            ],
+            [InlineKeyboardButton("Закрити кімнату", callback_data="host:close")],
         ]
     )
 
 
 def room_info_text(room: Room, bot_username: str) -> str:
-    status = "started" if room.status == "started" else "waiting for players"
+    status = "гра розпочалася" if room.status == "started" else "очікування гравців"
     link = f"https://t.me/{bot_username}?start=join_{room.token}"
     return (
-        f"Room: {len(room.players)}/{room.player_limit} players ({status}).\n"
-        f"Join link:\n{link}"
+        f"Кімната: {len(room.players)}/{room.player_limit} гравців ({status}).\n"
+        f"Посилання для приєднання:\n{link}"
     )
 
 
@@ -73,17 +77,17 @@ async def get_managed_room(
     message = update.effective_message
     if chat is None or message is None or chat.type != "private":
         if message:
-            await message.reply_text("Manage rooms in a private chat with this bot.")
+            await message.reply_text("Керуйте кімнатами в приватному чаті з цим ботом.")
         return None, False
 
     room = store.get_room(chat.id)
     if room is None:
         await message.reply_text(
-            "There is no room in this private chat. Create one with /newgame."
+            "У цьому приватному чаті немає кімнати. Створіть її командою /newgame."
         )
         return None, False
     if command_user_id(update) != room.host_id:
-        await message.reply_text("Only the person who created this room can manage it.")
+        await message.reply_text("Керувати кімнатою може лише той, хто її створив.")
         return None, False
     return room, True
 
@@ -97,15 +101,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         chat = update.effective_chat
         if chat is None or chat.type != "private":
             await message.reply_text(
-                "Open the room's join link in a private chat with this bot."
+                "Відкрийте посилання на кімнату в приватному чаті з цим ботом."
             )
             return
         token = context.args[0][5:]
         room = context.application.bot_data["room_store"].get_room_by_token(token)
         if room is None:
-            await message.reply_text(
-                "That room link is invalid or the room has been closed."
-            )
+            await message.reply_text("Це посилання недійсне або кімнату вже закрито.")
             return
         try:
             added = context.application.bot_data["room_store"].add_player(
@@ -116,13 +118,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await message.reply_text(str(error))
             return
         await message.reply_text(
-            "You joined the game. The host will deal your role when the room is full."
+            "Ви приєдналися до гри. Ведучий надішле вам роль, коли кімната заповниться."
             if added
-            else "You are already in this room."
+            else "Ви вже перебуваєте в цій кімнаті."
         )
         return
     await message.reply_text(
-        "Open the room's invite link to join. Use /help for instructions."
+        "Відкрийте запрошення до кімнати, щоб приєднатися. Для інструкцій використайте /help."
     )
 
 
@@ -140,20 +142,20 @@ async def send_room_invite(
     user_id = command_user_id(update)
     if message is None or chat is None or chat.type != "private" or user_id is None:
         if message:
-            await message.reply_text("Create a room in a private chat with this bot.")
+            await message.reply_text("Створіть кімнату в приватному чаті з цим ботом.")
         return False
     try:
         validate_player_count(player_limit)
     except ValueError as error:
         await message.reply_text(
-            str(error) or "Player count must be a number between 5 and 20."
+            str(error) or "Кількість гравців має бути числом від 5 до 20."
         )
         return False
 
     bot_user = await context.bot.get_me()
     if not bot_user.username:
         await message.reply_text(
-            "This bot has no username, so it cannot create a join link."
+            "У цього бота немає імені користувача, тому створити посилання неможливо."
         )
         return False
     try:
@@ -165,7 +167,7 @@ async def send_room_invite(
         return False
     link = f"https://t.me/{bot_user.username}?start=join_{room.token}"
     await message.reply_text(
-        f"Room created for {player_limit} players. Share this link with everyone:\n{link}",
+        f"Кімнату для {player_limit} гравців створено. Поділіться цим посиланням:\n{link}",
         reply_markup=host_control_keyboard(),
     )
     return True
@@ -177,12 +179,12 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if context.args:
         if len(context.args) != 1:
-            await message.reply_text("Usage: /newgame [5-20]")
+            await message.reply_text("Використання: /newgame [5-20]")
             return
         try:
             player_limit = int(context.args[0])
         except ValueError:
-            await message.reply_text("Player count must be a number between 5 and 20.")
+            await message.reply_text("Кількість гравців має бути числом від 5 до 20.")
             return
         await send_room_invite(update, context, player_limit)
         return
@@ -190,7 +192,7 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = command_user_id(update)
     chat = update.effective_chat
     if user_id is None or chat is None or chat.type != "private":
-        await message.reply_text("Create a room in a private chat with this bot.")
+        await message.reply_text("Створіть кімнату в приватному чаті з цим ботом.")
         return
     buttons = [
         InlineKeyboardButton(str(count), callback_data=f"newgame:{count}:{user_id}")
@@ -198,7 +200,7 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     ]
     keyboard = [buttons[index : index + 4] for index in range(0, len(buttons), 4)]
     await message.reply_text(
-        "Choose the total number of players:",
+        "Оберіть загальну кількість гравців:",
         reply_markup=InlineKeyboardMarkup(keyboard),
     )
 
@@ -212,7 +214,7 @@ async def choose_player_count(
     _, count_text, host_id_text = query.data.split(":")
     if str(query.from_user.id) != host_id_text:
         await query.answer(
-            "Only the person who opened this menu can choose.", show_alert=True
+            "Лише той, хто відкрив це меню, може обрати.", show_alert=True
         )
         return
     await query.answer()
@@ -229,7 +231,9 @@ async def room_info(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     bot_user = await context.bot.get_me()
     if not bot_user.username:
-        await update.effective_message.reply_text("This bot has no username.")
+        await update.effective_message.reply_text(
+            "У цього бота немає імені користувача."
+        )
         return
     await update.effective_message.reply_text(
         room_info_text(room, bot_user.username),
@@ -244,14 +248,14 @@ async def list_players(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if not allowed or room is None:
         return
     if not room.players:
-        await update.effective_message.reply_text("No players have joined yet.")
+        await update.effective_message.reply_text("Ще жодного гравця не приєдналось.")
         return
     roster = "\n".join(
         f"{index}. {player.display_name} (ID: {player.user_id})"
         for index, player in enumerate(room.players, start=1)
     )
     await update.effective_message.reply_text(
-        f"Players ({len(room.players)}/{room.player_limit}):\n{roster}"
+        f"Гравці ({len(room.players)}/{room.player_limit}):\n{roster}"
     )
 
 
@@ -263,7 +267,7 @@ def player_from_command(
             user_id = int(context.args[0])
         except ValueError:
             return None
-        return Player(user_id=user_id, name=f"User {user_id}", username=None)
+        return Player(user_id=user_id, name=f"Користувач {user_id}", username=None)
     return None
 
 
@@ -276,7 +280,7 @@ async def add_player(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     player = player_from_command(update, context)
     if player is None:
         await update.effective_message.reply_text(
-            "Usage: /add <numeric Telegram user ID>"
+            "Використання: /add <числовий ID користувача Telegram>"
         )
         return
     try:
@@ -287,9 +291,7 @@ async def add_player(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.effective_message.reply_text(str(error))
         return
     await update.effective_message.reply_text(
-        f"Added {player.display_name}."
-        if added
-        else "That player is already in the room."
+        f"Додано {player.display_name}." if added else "Цей гравець уже в кімнаті."
     )
 
 
@@ -302,7 +304,7 @@ async def remove_player(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     player = player_from_command(update, context)
     if player is None:
         await update.effective_message.reply_text(
-            "Usage: /remove <numeric Telegram user ID>"
+            "Використання: /remove <числовий ID користувача Telegram>"
         )
         return
     try:
@@ -313,9 +315,9 @@ async def remove_player(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await update.effective_message.reply_text(str(error))
         return
     await update.effective_message.reply_text(
-        f"Removed {player.display_name}."
+        f"Видалено {player.display_name}."
         if removed
-        else "That player is not in the room."
+        else "Цього гравця немає в кімнаті."
     )
 
 
@@ -326,17 +328,19 @@ async def set_count(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not allowed or room is None:
         return
     if len(context.args) != 1:
-        await update.effective_message.reply_text("Usage: /setcount <5-20>")
+        await update.effective_message.reply_text("Використання: /setcount <5-20>")
         return
     try:
         count = int(context.args[0])
         context.application.bot_data["room_store"].set_player_limit(room.chat_id, count)
     except ValueError as error:
         await update.effective_message.reply_text(
-            str(error) or "Player count must be a number between 5 and 20."
+            str(error) or "Кількість гравців має бути числом від 5 до 20."
         )
         return
-    await update.effective_message.reply_text(f"Room size set to {count} players.")
+    await update.effective_message.reply_text(
+        f"Розмір кімнати встановлено: {count} гравців."
+    )
 
 
 async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -347,12 +351,12 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     if room.status == "started":
         await update.effective_message.reply_text(
-            "The game is already started. Use /restart first."
+            "Гра вже розпочалася. Спочатку використайте /restart."
         )
         return
     if len(room.players) != room.player_limit:
         await update.effective_message.reply_text(
-            f"The room needs {room.player_limit} players; it currently has {len(room.players)}."
+            f"Кімнаті потрібно {room.player_limit} гравців; зараз у ній {len(room.players)}."
         )
         return
 
@@ -373,19 +377,21 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                 text=private_role_briefing(roles, player_names, player_index),
             )
         except TelegramError:
-            logger.warning("Unable to send a role to Telegram user %s", player.user_id)
+            logger.warning(
+                "Не вдалося надіслати роль користувачу Telegram %s", player.user_id
+            )
             failed_players.append(player.display_name)
 
     if failed_players:
         await update.effective_message.reply_text(
-            "Could not deliver roles to "
+            "Не вдалося надіслати ролі: "
             + ", ".join(failed_players)
-            + ". Some roles may already have been sent; ask everyone to ignore them, "
-            "fix the player's access to the bot, then use /restart and deal again."
+            + ". Деякі ролі могли вже бути надіслані; попросіть усіх проігнорувати їх, "
+            "відновіть доступ гравця до бота, потім використайте /restart і роздайте ролі знову."
         )
         return
     await update.effective_message.reply_text(
-        "Roles were sent privately. The game is ready to play offline."
+        "Ролі надіслано приватно. У гру можна грати офлайн."
     )
 
 
@@ -397,7 +403,7 @@ async def restart_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     restarted = context.application.bot_data["room_store"].restart_game(room.chat_id)
     await update.effective_message.reply_text(
-        f"Game reset. The roster is unchanged ({len(restarted.players)}/{restarted.player_limit})."
+        f"Гру скинуто. Склад не змінено ({len(restarted.players)}/{restarted.player_limit})."
     )
 
 
@@ -408,7 +414,7 @@ async def close_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if not allowed or room is None:
         return
     context.application.bot_data["room_store"].close_room(room.chat_id)
-    await update.effective_message.reply_text("Room closed and roster deleted.")
+    await update.effective_message.reply_text("Кімнату закрито, склад видалено.")
 
 
 async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -434,7 +440,7 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         }
         and not is_setcount_action
     ):
-        await query.answer("This button is no longer valid.", show_alert=True)
+        await query.answer("Ця кнопка вже недійсна.", show_alert=True)
         return
     await query.answer()
 
@@ -446,15 +452,15 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             return
         if action == "close":
             await query.edit_message_text(
-                "Close this room and delete its roster?",
+                "Закрити цю кімнату та видалити її склад?",
                 reply_markup=InlineKeyboardMarkup(
                     [
                         [
                             InlineKeyboardButton(
-                                "Close room", callback_data="host:close:confirm"
+                                "Закрити кімнату", callback_data="host:close:confirm"
                             ),
                             InlineKeyboardButton(
-                                "Cancel", callback_data="host:close:cancel"
+                                "Скасувати", callback_data="host:close:cancel"
                             ),
                         ]
                     ]
@@ -462,16 +468,16 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             )
         elif action == "close:confirm":
             context.application.bot_data["room_store"].close_room(room.chat_id)
-            await query.edit_message_text("Room closed and roster deleted.")
+            await query.edit_message_text("Кімнату закрито, склад видалено.")
         else:
             bot_user = await context.bot.get_me()
             text = (
                 room_info_text(room, bot_user.username)
                 if bot_user.username
-                else "Room is still open. Use /room to show its join link."
+                else "Кімната все ще відкрита. Використайте /room, щоб показати посилання."
             )
             await query.edit_message_text(
-                f"{text}\n\nRoom controls:",
+                f"{text}\n\nКерування кімнатою:",
                 reply_markup=host_control_keyboard(),
             )
         return
@@ -491,10 +497,14 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 buttons[index : index + 4] for index in range(0, len(buttons), 4)
             ]
             keyboard.append(
-                [InlineKeyboardButton("Cancel", callback_data="host:setcount:cancel")]
+                [
+                    InlineKeyboardButton(
+                        "Скасувати", callback_data="host:setcount:cancel"
+                    )
+                ]
             )
             await query.edit_message_text(
-                "Choose the total number of players:",
+                "Оберіть загальну кількість гравців:",
                 reply_markup=InlineKeyboardMarkup(keyboard),
             )
         elif action == "setcount:cancel":
@@ -502,17 +512,18 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             text = (
                 room_info_text(room, bot_user.username)
                 if bot_user.username
-                else "Room controls restored. Use /room to show its join link."
+                else "Керування кімнатою відновлено. Використайте /room, щоб показати посилання."
             )
             await query.edit_message_text(
-                f"{text}\n\nRoom controls:",
+                f"{text}\n\nКерування кімнатою:",
                 reply_markup=host_control_keyboard(),
             )
         else:
             count_text = action.removeprefix("setcount:")
             if not count_text.isdecimal():
                 await query.edit_message_text(
-                    "Invalid player count.", reply_markup=host_control_keyboard()
+                    "Неправильна кількість гравців.",
+                    reply_markup=host_control_keyboard(),
                 )
                 return
             try:
@@ -526,7 +537,7 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 )
                 return
             await query.edit_message_text(
-                f"Room size set to {count} players.\n\nRoom controls:",
+                f"Розмір кімнати встановлено: {count} гравців.\n\nКерування кімнатою:",
                 reply_markup=host_control_keyboard(),
             )
         return
@@ -543,16 +554,16 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def set_commands(application: Application) -> None:
     await application.bot.set_my_commands(
         [
-            BotCommand("newgame", "Open the player-count menu"),
-            BotCommand("room", "Show room status and join link"),
-            BotCommand("players", "List room players"),
-            BotCommand("add", "Add a player by numeric user ID"),
-            BotCommand("remove", "Remove a player by numeric user ID"),
-            BotCommand("setcount", "Change room size"),
-            BotCommand("startgame", "Deal roles privately"),
-            BotCommand("restart", "Reset game, keeping players"),
-            BotCommand("closegame", "Delete room and roster"),
-            BotCommand("help", "Show bot instructions"),
+            BotCommand("newgame", "Відкрити меню кількості гравців"),
+            BotCommand("room", "Показати стан кімнати та посилання"),
+            BotCommand("players", "Показати список гравців"),
+            BotCommand("add", "Додати гравця за числовим ID"),
+            BotCommand("remove", "Видалити гравця за числовим ID"),
+            BotCommand("setcount", "Змінити розмір кімнати"),
+            BotCommand("startgame", "Таємно роздати ролі"),
+            BotCommand("restart", "Скинути гру, зберігши гравців"),
+            BotCommand("closegame", "Видалити кімнату та склад"),
+            BotCommand("help", "Показати інструкції"),
         ]
     )
 
@@ -589,7 +600,9 @@ def main() -> None:
     )
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:
-        raise RuntimeError("Set TELEGRAM_BOT_TOKEN in the environment or .env file.")
+        raise RuntimeError(
+            "Встановіть TELEGRAM_BOT_TOKEN у змінних середовища або у файлі .env."
+        )
     database_path = os.getenv("DATABASE_PATH", str(Path("data") / "teambot.sqlite3"))
     create_application(token, database_path).run_polling()
 

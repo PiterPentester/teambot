@@ -12,7 +12,7 @@ MAX_PLAYERS = 20
 def validate_player_count(player_count: int) -> None:
     if not MIN_PLAYERS <= player_count <= MAX_PLAYERS:
         raise ValueError(
-            f"Player count must be between {MIN_PLAYERS} and {MAX_PLAYERS}."
+            f"Кількість гравців має бути від {MIN_PLAYERS} до {MAX_PLAYERS}."
         )
 
 
@@ -118,8 +118,8 @@ class RoomStore:
         validate_player_count(player_limit)
         if self.get_room(chat_id) is not None:
             raise ValueError(
-                "A room already exists in this private chat. Use /setcount to change its size, "
-                "/restart to reset it, or /closegame to create a new room."
+                "У цьому приватному чаті вже є кімната. Використайте /setcount, щоб змінити розмір, "
+                "/restart для скидання або /closegame для створення нової кімнати."
             )
         token = secrets.token_urlsafe(12)
         with self._connection() as connection:
@@ -129,7 +129,7 @@ class RoomStore:
             )
         room = self.get_room(chat_id)
         if room is None:
-            raise RuntimeError("Room creation did not persist.")
+            raise RuntimeError("Створення кімнати не збереглось.")
         return room
 
     def _require_open_room(
@@ -140,11 +140,11 @@ class RoomStore:
         ).fetchone()
         if room is None:
             raise ValueError(
-                "There is no room in this private chat. Create one with /newgame."
+                "У цьому приватному чаті немає кімнати. Створіть її командою /newgame."
             )
         if room["status"] != "open":
             raise ValueError(
-                "The game has started. Use /restart before changing the roster."
+                "Гра вже розпочалася. Використайте /restart перед зміною складу."
             )
         return room
 
@@ -161,7 +161,7 @@ class RoomStore:
                 "SELECT COUNT(*) FROM players WHERE chat_id = ?", (chat_id,)
             ).fetchone()[0]
             if count >= room["player_limit"]:
-                raise ValueError("The room is full.")
+                raise ValueError("Кімната заповнена.")
             connection.execute(
                 "INSERT INTO players (chat_id, user_id, name, username) VALUES (?, ?, ?, ?)",
                 (chat_id, player.user_id, player.name, player.username),
@@ -185,9 +185,7 @@ class RoomStore:
                 "SELECT COUNT(*) FROM players WHERE chat_id = ?", (chat_id,)
             ).fetchone()[0]
             if player_limit < count:
-                raise ValueError(
-                    f"Remove players first; the room already has {count} players."
-                )
+                raise ValueError(f"Спочатку видаліть гравців: у кімнаті вже є {count}.")
             connection.execute(
                 "UPDATE rooms SET player_limit = ? WHERE chat_id = ?",
                 (player_limit, chat_id),
@@ -201,14 +199,14 @@ class RoomStore:
             ).fetchone()[0]
             if count != room["player_limit"]:
                 raise ValueError(
-                    f"Add players until the room is full ({count}/{room['player_limit']})."
+                    f"Додайте гравців до заповнення кімнати ({count}/{room['player_limit']})."
                 )
             connection.execute(
                 "UPDATE rooms SET status = 'started' WHERE chat_id = ?", (chat_id,)
             )
         started_room = self.get_room(chat_id)
         if started_room is None:
-            raise RuntimeError("The room disappeared while starting the game.")
+            raise RuntimeError("Кімната зникла під час запуску гри.")
         return started_room
 
     def restart_game(self, chat_id: int) -> Room:
@@ -219,13 +217,13 @@ class RoomStore:
                 ).fetchone()
                 is None
             ):
-                raise ValueError("There is no room in this private chat.")
+                raise ValueError("У цьому приватному чаті немає кімнати.")
             connection.execute(
                 "UPDATE rooms SET status = 'open' WHERE chat_id = ?", (chat_id,)
             )
         restarted_room = self.get_room(chat_id)
         if restarted_room is None:
-            raise RuntimeError("The room disappeared while restarting the game.")
+            raise RuntimeError("Кімната зникла під час перезапуску гри.")
         return restarted_room
 
     def close_room(self, chat_id: int) -> bool:
