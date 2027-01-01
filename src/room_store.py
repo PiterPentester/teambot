@@ -66,6 +66,12 @@ class RoomStore:
                     game_id TEXT NOT NULL DEFAULT '',
                     PRIMARY KEY (chat_id, user_id)
                 );
+                CREATE TABLE IF NOT EXISTS role_messages (
+                    chat_id INTEGER NOT NULL REFERENCES rooms(chat_id) ON DELETE CASCADE,
+                    recipient_chat_id INTEGER NOT NULL,
+                    message_id INTEGER NOT NULL,
+                    PRIMARY KEY (chat_id, recipient_chat_id, message_id)
+                );
                 """
             )
             role_assignment_columns = {
@@ -314,3 +320,40 @@ class RoomStore:
                 (user_id, chat_id, game_id),
             ).fetchone()
             return (row["role"], row["briefing"]) if row else None
+
+    def add_role_message(
+        self, chat_id: int, recipient_chat_id: int, message_id: int
+    ) -> None:
+        with self._connection() as connection:
+            connection.execute(
+                """
+                INSERT INTO role_messages (chat_id, recipient_chat_id, message_id)
+                VALUES (?, ?, ?)
+                """,
+                (chat_id, recipient_chat_id, message_id),
+            )
+
+    def get_role_messages(self, chat_id: int) -> list[tuple[int, int]]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT recipient_chat_id, message_id
+                FROM role_messages
+                WHERE chat_id = ?
+                ORDER BY recipient_chat_id, message_id
+                """,
+                (chat_id,),
+            ).fetchall()
+            return [(row["recipient_chat_id"], row["message_id"]) for row in rows]
+
+    def remove_role_message(
+        self, chat_id: int, recipient_chat_id: int, message_id: int
+    ) -> None:
+        with self._connection() as connection:
+            connection.execute(
+                """
+                DELETE FROM role_messages
+                WHERE chat_id = ? AND recipient_chat_id = ? AND message_id = ?
+                """,
+                (chat_id, recipient_chat_id, message_id),
+            )

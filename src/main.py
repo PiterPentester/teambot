@@ -343,6 +343,38 @@ def player_from_command(
     return None
 
 
+async def cleanup_role_messages(
+    chat_id: int, context: ContextTypes.DEFAULT_TYPE, store: RoomStore
+) -> int:
+    failed_count = 0
+    for recipient_chat_id, message_id in store.get_role_messages(chat_id):
+        try:
+            await context.bot.delete_message(
+                chat_id=recipient_chat_id,
+                message_id=message_id,
+            )
+        except TelegramError as error:
+            logger.warning(
+                "Не вдалося видалити повідомлення з роллю %s у чаті %s: %s",
+                message_id,
+                recipient_chat_id,
+                error,
+            )
+            failed_count += 1
+        else:
+            store.remove_role_message(chat_id, recipient_chat_id, message_id)
+    return failed_count
+
+
+def cleanup_warning(failed_count: int) -> str:
+    if failed_count == 0:
+        return ""
+    return (
+        f" Не вдалося автоматично видалити повідомлень із ролями: {failed_count}. "
+        "Перевірте їх вручну."
+    )
+
+
 async def add_player(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     room, allowed = await get_managed_room(
         update, context.application.bot_data["room_store"]
@@ -446,7 +478,8 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         for player_index in range(room.player_limit)
     ]
     game_id = secrets.token_urlsafe(8)
-    context.application.bot_data["room_store"].set_role_assignments(
+    store = context.application.bot_data["room_store"]
+    store.set_role_assignments(
         room.chat_id,
         game_id,
         [
@@ -459,7 +492,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     for player_index, player in enumerate(room.players):
         if player.user_id < 0:
             try:
-                await context.bot.send_message(
+                sent_message = await context.bot.send_message(
                     chat_id=room.host_id,
                     text=(
                         f"Тестовий гравець «{player.display_name}»:\n"
@@ -474,6 +507,9 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                         revealed=True,
                     ),
                 )
+                store.add_role_message(
+                    room.chat_id, room.host_id, sent_message.message_id
+                )
             except TelegramError:
                 logger.warning(
                     "Не вдалося надіслати тестову роль ведучому для %s",
@@ -482,7 +518,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                 failed_players.append(player.display_name)
             continue
         try:
-            await context.bot.send_message(
+            sent_message = await context.bot.send_message(
                 chat_id=player.user_id,
                 text=f"{briefings[player_index]}\n\n{party_ticket(roles[player_index])}",
                 reply_markup=role_visibility_keyboard(
@@ -492,6 +528,9 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                     game_id,
                     revealed=True,
                 ),
+            )
+            store.add_role_message(
+                room.chat_id, player.user_id, sent_message.message_id
             )
         except TelegramError:
             logger.warning(
@@ -600,9 +639,13 @@ async def restart_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     )
     if not allowed or room is None:
         return
-    restarted = context.application.bot_data["room_store"].restart_game(room.chat_id)
+    store = context.application.bot_data["room_store"]
+    failed_count = await cleanup_role_messages(room.chat_id, context, store)
+    restarted = store.restart_game(room.chat_id)
     await update.effective_message.reply_text(
-        f"Гру скинуто. Склад не змінено ({len(restarted.players)}/{restarted.player_limit})."
+        f"Гру скинуто. Склад не змінено "
+        f"({len(restarted.players)}/{restarted.player_limit})."
+        f"{cleanup_warning(failed_count)}"
     )
 
 
@@ -612,8 +655,12 @@ async def close_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     )
     if not allowed or room is None:
         return
-    context.application.bot_data["room_store"].close_room(room.chat_id)
-    await update.effective_message.reply_text("Кімнату закрито, склад видалено.")
+    store = context.application.bot_data["room_store"]
+    failed_count = await cleanup_role_messages(room.chat_id, context, store)
+    store.close_room(room.chat_id)
+    await update.effective_message.reply_text(
+        f"Кімнату закрито, склад видалено.{cleanup_warning(failed_count)}"
+    )
 
 
 async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -666,8 +713,12 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 ),
             )
         elif action == "close:confirm":
-            context.application.bot_data["room_store"].close_room(room.chat_id)
-            await query.edit_message_text("Кімнату закрито, склад видалено.")
+            store = context.application.bot_data["room_store"]
+            failed_count = await cleanup_role_messages(room.chat_id, context, store)
+            store.close_room(room.chat_id)
+            await query.edit_message_text(
+                f"Кімнату закрито, склад видалено.{cleanup_warning(failed_count)}"
+            )
         else:
             bot_user = await context.bot.get_me()
             text = (

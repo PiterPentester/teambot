@@ -4,11 +4,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from telegram.error import TelegramError
 
 from main import (
+    close_game,
     demo_game,
     host_controls,
     new_game,
+    restart_game,
     send_room_invite,
     start_game,
     toggle_role_visibility,
@@ -146,6 +149,12 @@ def test_room_lifecycle_and_database_persistence(tmp_path) -> None:
     )
     assert store.get_role_details(room.chat_id, 999, game_id) is None
     assert store.get_role_details(room.chat_id, players[0].user_id, "old-game") is None
+    store.add_role_message(room.chat_id, players[0].user_id, 101)
+    store.add_role_message(room.chat_id, players[1].user_id, 102)
+    assert store.get_role_messages(room.chat_id) == [
+        (players[0].user_id, 101),
+        (players[1].user_id, 102),
+    ]
     with pytest.raises(ValueError, match="Гра вже розпочалася"):
         store.add_player(room.chat_id, Player(user_id=20, name="Extra", username=None))
 
@@ -161,10 +170,17 @@ def test_room_lifecycle_and_database_persistence(tmp_path) -> None:
         reopened_store.get_role_details(room.chat_id, players[0].user_id, game_id)
         is None
     )
+    assert reopened_store.get_role_messages(room.chat_id) == [
+        (players[0].user_id, 101),
+        (players[1].user_id, 102),
+    ]
+    reopened_store.remove_role_message(room.chat_id, players[0].user_id, 101)
+    assert reopened_store.get_role_messages(room.chat_id) == [(players[1].user_id, 102)]
     assert len(restarted.players) == 6
     assert reopened_store.remove_player(room.chat_id, players[0].user_id)
     assert reopened_store.close_room(room.chat_id)
     assert reopened_store.get_room(room.chat_id) is None
+    assert reopened_store.get_role_messages(room.chat_id) == []
 
 
 def test_role_assignment_schema_migrates_existing_database(tmp_path) -> None:
@@ -366,7 +382,13 @@ def test_start_game_sends_role_details_and_party_ticket_with_hide_button(
         effective_chat=SimpleNamespace(id=user_id, type="private"),
         effective_user=SimpleNamespace(id=user_id),
     )
-    bot = SimpleNamespace(send_message=AsyncMock())
+    bot = SimpleNamespace(
+        send_message=AsyncMock(
+            side_effect=[
+                SimpleNamespace(message_id=message_id) for message_id in range(1, 6)
+            ]
+        )
+    )
     context = SimpleNamespace(
         bot=bot,
         application=SimpleNamespace(bot_data={"room_store": store, "demo": True}),
@@ -376,6 +398,9 @@ def test_start_game_sends_role_details_and_party_ticket_with_hide_button(
 
     sent_messages = bot.send_message.await_args_list
     assert len(sent_messages) == 5
+    assert store.get_role_messages(room.chat_id) == [
+        (user_id, message_id) for message_id in range(1, 6)
+    ]
     sent_message = sent_messages[0].kwargs
     assert "Ваша роль у Secret Hitler:" in sent_message["text"]
     assert "Партійний квиток:" in sent_message["text"]
@@ -487,7 +512,8 @@ def test_room_invite_rejects_group_chat(tmp_path) -> None:
 
 def test_close_room_button_requires_confirmation(tmp_path) -> None:
     store = RoomStore(tmp_path / "rooms.sqlite3")
-    store.create_room(chat_id=123, host_id=123, player_limit=5)
+    room = store.create_room(chat_id=123, host_id=123, player_limit=5)
+    store.add_role_message(room.chat_id, 456, 789)
     query = SimpleNamespace(
         data="host:close",
         answer=AsyncMock(),
@@ -500,7 +526,8 @@ def test_close_room_button_requires_confirmation(tmp_path) -> None:
         effective_user=SimpleNamespace(id=123),
     )
     context = SimpleNamespace(
-        application=SimpleNamespace(bot_data={"room_store": store})
+        bot=SimpleNamespace(delete_message=AsyncMock()),
+        application=SimpleNamespace(bot_data={"room_store": store}),
     )
 
     asyncio.run(host_controls(update, context))
@@ -512,6 +539,73 @@ def test_close_room_button_requires_confirmation(tmp_path) -> None:
         "host:close:confirm",
         "host:close:cancel",
     ]
+
+    query.data = "host:close:confirm"
+    query.edit_message_text.reset_mock()
+    asyncio.run(host_controls(update, context))
+
+    context.bot.delete_message.assert_awaited_once_with(chat_id=456, message_id=789)
+    assert store.get_room(room.chat_id) is None
+    query.edit_message_text.assert_awaited_once_with("Кімнату закрито, склад видалено.")
+
+
+def test_restart_deletes_role_messages_and_reports_failures(tmp_path) -> None:
+    store = RoomStore(tmp_path / "rooms.sqlite3")
+    room = store.create_room(chat_id=123, host_id=123, player_limit=5)
+    store.add_role_message(room.chat_id, 456, 101)
+    store.add_role_message(room.chat_id, 789, 102)
+    message = SimpleNamespace(reply_text=AsyncMock())
+    update = SimpleNamespace(
+        effective_message=message,
+        effective_chat=SimpleNamespace(id=123, type="private"),
+        effective_user=SimpleNamespace(id=123),
+    )
+    bot = SimpleNamespace(
+        delete_message=AsyncMock(side_effect=[None, TelegramError("Too old")])
+    )
+    context = SimpleNamespace(
+        bot=bot,
+        application=SimpleNamespace(bot_data={"room_store": store}),
+    )
+
+    asyncio.run(restart_game(update, context))
+
+    assert bot.delete_message.await_args_list[0].kwargs == {
+        "chat_id": 456,
+        "message_id": 101,
+    }
+    assert bot.delete_message.await_args_list[1].kwargs == {
+        "chat_id": 789,
+        "message_id": 102,
+    }
+    assert store.get_role_messages(room.chat_id) == [(789, 102)]
+    assert store.get_room(room.chat_id).status == "open"
+    assert (
+        "Не вдалося автоматично видалити повідомлень із ролями: 1"
+        in (message.reply_text.await_args.args[0])
+    )
+
+
+def test_close_game_deletes_role_messages(tmp_path) -> None:
+    store = RoomStore(tmp_path / "rooms.sqlite3")
+    room = store.create_room(chat_id=123, host_id=123, player_limit=5)
+    store.add_role_message(room.chat_id, 456, 101)
+    message = SimpleNamespace(reply_text=AsyncMock())
+    update = SimpleNamespace(
+        effective_message=message,
+        effective_chat=SimpleNamespace(id=123, type="private"),
+        effective_user=SimpleNamespace(id=123),
+    )
+    bot = SimpleNamespace(delete_message=AsyncMock())
+    context = SimpleNamespace(
+        bot=bot,
+        application=SimpleNamespace(bot_data={"room_store": store}),
+    )
+
+    asyncio.run(close_game(update, context))
+
+    bot.delete_message.assert_awaited_once_with(chat_id=456, message_id=101)
+    assert store.get_room(room.chat_id) is None
 
 
 def test_set_player_count_button_updates_room(tmp_path) -> None:
