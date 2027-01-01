@@ -8,4 +8,6 @@ __pycache__
 .htmlcov
 teambot_argocd.yaml
 data
+!website/src/data/
+!website/src/data/teambot.ts
 .vscode
