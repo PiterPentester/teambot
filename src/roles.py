@@ -56,3 +56,10 @@ def private_role_briefing(
         ]
         message += " Ваші товариші-фашисти: " + ", ".join(fascists) + "."
     return message
+
+
+def party_ticket(role: str) -> str:
+    if role not in (LIBERAL, FASCIST, HITLER):
+        raise ValueError("Невідома роль.")
+    faction = FASCIST if role in (FASCIST, HITLER) else LIBERAL
+    return f"Партійний квиток: {faction}"

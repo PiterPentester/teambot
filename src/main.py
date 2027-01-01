@@ -1,5 +1,6 @@
 import logging
 import os
+import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -13,7 +14,7 @@ from telegram.ext import (
     ContextTypes,
 )
 
-from roles import deal_roles, private_role_briefing
+from roles import deal_roles, party_ticket, private_role_briefing
 from room_store import Player, Room, RoomStore, validate_player_count
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,8 @@ HELP_TEXT = (
     "/startgame — таємно роздати ролі, коли кімната заповнена\n"
     "/restart — скинути гру, зберігши склад\n"
     "/closegame — видалити кімнату та її склад\n\n"
+    "У повідомленні з роллю натисніть «Сховати роль», щоб залишити видимим лише партійний квиток. "
+    "Натисніть «Показати роль», щоб побачити деталі знову.\n\n"
     "Для звичайних діях ведучого використовуйте кнопки під посиланням на кімнату. "
     "Гравці мають відкрити спільне посилання й натиснути «Старт», перш ніж можна буде надсилати ролі."
 )
@@ -52,6 +55,30 @@ def host_control_keyboard() -> InlineKeyboardMarkup:
                 )
             ],
             [InlineKeyboardButton("Закрити кімнату", callback_data="host:close")],
+        ]
+    )
+
+
+def role_visibility_keyboard(
+    chat_id: int,
+    recipient_id: int,
+    role_player_id: int,
+    game_id: str,
+    revealed: bool,
+) -> InlineKeyboardMarkup:
+    action = "hide" if revealed else "show"
+    label = "Сховати роль" if revealed else "Показати роль"
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    label,
+                    callback_data=(
+                        f"role:{action}:{chat_id}:{recipient_id}:"
+                        f"{role_player_id}:{game_id}"
+                    ),
+                )
+            ]
         ]
     )
 
@@ -129,9 +156,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    del context
     if update.effective_message:
-        await update.effective_message.reply_text(HELP_TEXT)
+        help_text = HELP_TEXT
+        if context.application.bot_data.get("demo"):
+            help_text += "\nDEMO-режим увімкнено: /newgame створює тестову гру."
+        await update.effective_message.reply_text(help_text)
 
 
 async def send_room_invite(
@@ -177,6 +206,9 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.effective_message
     if message is None:
         return
+    if context.application.bot_data.get("demo"):
+        await demo_game(update, context)
+        return
     if context.args:
         if len(context.args) != 1:
             await message.reply_text("Використання: /newgame [5-20]")
@@ -202,6 +234,46 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await message.reply_text(
         "Оберіть загальну кількість гравців:",
         reply_markup=InlineKeyboardMarkup(keyboard),
+    )
+
+
+async def demo_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    chat = update.effective_chat
+    user_id = command_user_id(update)
+    if message is None or chat is None or chat.type != "private" or user_id is None:
+        if message:
+            await message.reply_text("Створіть тестову гру в приватному чаті з ботом.")
+        return
+
+    if context.args:
+        if len(context.args) != 1:
+            await message.reply_text("Використання: /newgame [5-20]")
+            return
+        try:
+            player_limit = int(context.args[0])
+        except ValueError:
+            await message.reply_text("Кількість гравців має бути числом від 5 до 20.")
+            return
+    else:
+        player_limit = 5
+
+    try:
+        validate_player_count(player_limit)
+        room = context.application.bot_data["room_store"].create_test_room(
+            chat_id=chat.id,
+            host_id=user_id,
+            player_limit=player_limit,
+        )
+    except ValueError as error:
+        await message.reply_text(str(error))
+        return
+
+    await message.reply_text(
+        f"Тестову гру на {player_limit} гравців створено. "
+        f"Кімната вже заповнена тестовими гравцями: {len(room.players)}/{room.player_limit}. "
+        "Виконайте /startgame.",
+        reply_markup=host_control_keyboard(),
     )
 
 
@@ -366,15 +438,60 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.effective_message.reply_text(str(error))
         return
     roles = deal_roles(room.player_limit)
-    failed_players = []
     player_names = [
         f"{player.display_name} (ID: {player.user_id})" for player in room.players
     ]
+    briefings = [
+        private_role_briefing(roles, player_names, player_index)
+        for player_index in range(room.player_limit)
+    ]
+    game_id = secrets.token_urlsafe(8)
+    context.application.bot_data["room_store"].set_role_assignments(
+        room.chat_id,
+        game_id,
+        [
+            (player.user_id, role, briefing)
+            for player, role, briefing in zip(room.players, roles, briefings)
+        ],
+    )
+    failed_players = []
+    is_test_game = any(player.user_id < 0 for player in room.players)
     for player_index, player in enumerate(room.players):
+        if player.user_id < 0:
+            try:
+                await context.bot.send_message(
+                    chat_id=room.host_id,
+                    text=(
+                        f"Тестовий гравець «{player.display_name}»:\n"
+                        f"{briefings[player_index]}\n\n"
+                        f"{party_ticket(roles[player_index])}"
+                    ),
+                    reply_markup=role_visibility_keyboard(
+                        room.chat_id,
+                        room.host_id,
+                        player.user_id,
+                        game_id,
+                        revealed=True,
+                    ),
+                )
+            except TelegramError:
+                logger.warning(
+                    "Не вдалося надіслати тестову роль ведучому для %s",
+                    player.display_name,
+                )
+                failed_players.append(player.display_name)
+            continue
         try:
             await context.bot.send_message(
                 chat_id=player.user_id,
-                text=private_role_briefing(roles, player_names, player_index),
+                text=f"{briefings[player_index]}\n\n{party_ticket(roles[player_index])}",
+                reply_markup=role_visibility_keyboard(
+                    room.chat_id,
+                    player.user_id,
+                    player.user_id,
+                    game_id,
+                    revealed=True,
+                ),
             )
         except TelegramError:
             logger.warning(
@@ -383,15 +500,97 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             failed_players.append(player.display_name)
 
     if failed_players:
-        await update.effective_message.reply_text(
-            "Не вдалося надіслати ролі: "
-            + ", ".join(failed_players)
-            + ". Деякі ролі могли вже бути надіслані; попросіть усіх проігнорувати їх, "
-            "відновіть доступ гравця до бота, потім використайте /restart і роздайте ролі знову."
-        )
+        if is_test_game:
+            await update.effective_message.reply_text(
+                "Не вдалося надіслати тестові ролі для "
+                + ", ".join(failed_players)
+                + ". Виконайте /restart, а потім /startgame, щоб повторити роздачу."
+            )
+        else:
+            await update.effective_message.reply_text(
+                "Не вдалося надіслати ролі: "
+                + ", ".join(failed_players)
+                + ". Деякі ролі могли вже бути надіслані; попросіть усіх проігнорувати їх, "
+                "відновіть доступ гравця до бота, потім використайте /restart і роздайте ролі знову."
+            )
         return
     await update.effective_message.reply_text(
-        "Ролі надіслано приватно. У гру можна грати офлайн."
+        "Тестові ролі роздано. Кнопка під повідомленням приховує роль і залишає партійний квиток."
+        if is_test_game
+        else "Ролі надіслано приватно. У гру можна грати офлайн."
+    )
+
+
+async def toggle_role_visibility(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    query = update.callback_query
+    chat = update.effective_chat
+    if query is None or query.data is None:
+        return
+    (
+        _,
+        action,
+        chat_id_text,
+        recipient_id_text,
+        role_player_id_text,
+        game_id,
+    ) = query.data.split(":")
+    chat_id = int(chat_id_text)
+    recipient_id = int(recipient_id_text)
+    role_player_id = int(role_player_id_text)
+    if (
+        chat is None
+        or chat.type != "private"
+        or chat.id != recipient_id
+        or query.from_user.id != recipient_id
+    ):
+        await query.answer("Ця кнопка не для вас.", show_alert=True)
+        return
+    store = context.application.bot_data["room_store"]
+    role_label = ""
+    if role_player_id < 0:
+        room = store.get_room(chat_id)
+        if (
+            not context.application.bot_data.get("demo")
+            or room is None
+            or room.host_id != recipient_id
+        ):
+            await query.answer("Ця кнопка не для вас.", show_alert=True)
+            return
+        test_player = next(
+            (player for player in room.players if player.user_id == role_player_id),
+            None,
+        )
+        if test_player is None:
+            await query.answer(
+                "Дані ролі недоступні: гру перезапущено або завершено.",
+                show_alert=True,
+            )
+            return
+        role_label = f"Тестовий гравець «{test_player.display_name}»:\n"
+    elif role_player_id != recipient_id:
+        await query.answer("Ця кнопка не для вас.", show_alert=True)
+        return
+    details = store.get_role_details(chat_id, role_player_id, game_id)
+    if details is None:
+        await query.answer(
+            "Дані ролі недоступні: гру перезапущено або завершено.", show_alert=True
+        )
+        return
+    role, briefing = details
+    await query.answer()
+    revealed = action == "show"
+    text = (
+        f"{role_label}{briefing}\n\n{party_ticket(role)}"
+        if revealed
+        else party_ticket(role)
+    )
+    await query.edit_message_text(
+        text=text,
+        reply_markup=role_visibility_keyboard(
+            chat_id, recipient_id, role_player_id, game_id, revealed
+        ),
     )
 
 
@@ -552,30 +751,38 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def set_commands(application: Application) -> None:
-    await application.bot.set_my_commands(
-        [
-            BotCommand("newgame", "Відкрити меню кількості гравців"),
-            BotCommand("room", "Показати стан кімнати та посилання"),
-            BotCommand("players", "Показати список гравців"),
-            BotCommand("add", "Додати гравця за числовим ID"),
-            BotCommand("remove", "Видалити гравця за числовим ID"),
-            BotCommand("setcount", "Змінити розмір кімнати"),
-            BotCommand("startgame", "Таємно роздати ролі"),
-            BotCommand("restart", "Скинути гру, зберігши гравців"),
-            BotCommand("closegame", "Видалити кімнату та склад"),
-            BotCommand("help", "Показати інструкції"),
-        ]
-    )
+    commands = [
+        BotCommand("newgame", "Відкрити меню кількості гравців"),
+        BotCommand("room", "Показати стан кімнати та посилання"),
+        BotCommand("players", "Показати список гравців"),
+        BotCommand("add", "Додати гравця за числовим ID"),
+        BotCommand("remove", "Видалити гравця за числовим ID"),
+        BotCommand("setcount", "Змінити розмір кімнати"),
+        BotCommand("startgame", "Таємно роздати ролі"),
+        BotCommand("restart", "Скинути гру, зберігши гравців"),
+        BotCommand("closegame", "Видалити кімнату та склад"),
+        BotCommand("help", "Показати інструкції"),
+    ]
+    await application.bot.set_my_commands(commands)
 
 
-def create_application(token: str, database_path: str | Path) -> Application:
+def create_application(
+    token: str, database_path: str | Path, demo: bool = False
+) -> Application:
     application = ApplicationBuilder().token(token).post_init(set_commands).build()
     application.bot_data["room_store"] = RoomStore(database_path)
+    application.bot_data["demo"] = demo
     application.add_handler(
         CallbackQueryHandler(choose_player_count, pattern=r"^newgame:\d+:\d+$")
     )
     application.add_handler(CallbackQueryHandler(host_controls, pattern=r"^host:"))
-    for command, handler in (
+    application.add_handler(
+        CallbackQueryHandler(
+            toggle_role_visibility,
+            pattern=r"^role:(hide|show):-?\d+:\d+:-?\d+:[A-Za-z0-9_-]+$",
+        )
+    )
+    command_handlers = (
         ("start", start),
         ("newgame", new_game),
         ("room", room_info),
@@ -587,7 +794,8 @@ def create_application(token: str, database_path: str | Path) -> Application:
         ("restart", restart_game),
         ("closegame", close_game),
         ("help", help_command),
-    ):
+    )
+    for command, handler in command_handlers:
         application.add_handler(CommandHandler(command, handler))
     return application
 
@@ -604,7 +812,8 @@ def main() -> None:
             "Встановіть TELEGRAM_BOT_TOKEN у змінних середовища або у файлі .env."
         )
     database_path = os.getenv("DATABASE_PATH", str(Path("data") / "teambot.sqlite3"))
-    create_application(token, database_path).run_polling()
+    demo = os.getenv("DEMO", "false").strip().lower() in {"1", "true", "yes", "on"}
+    create_application(token, database_path, demo=demo).run_polling()
 
 
 if __name__ == "__main__":

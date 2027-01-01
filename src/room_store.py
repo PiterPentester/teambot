@@ -58,8 +58,30 @@ class RoomStore:
                     username TEXT,
                     PRIMARY KEY (chat_id, user_id)
                 );
+                CREATE TABLE IF NOT EXISTS role_assignments (
+                    chat_id INTEGER NOT NULL REFERENCES rooms(chat_id) ON DELETE CASCADE,
+                    user_id INTEGER NOT NULL,
+                    role TEXT NOT NULL,
+                    briefing TEXT NOT NULL DEFAULT '',
+                    game_id TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (chat_id, user_id)
+                );
                 """
             )
+            role_assignment_columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(role_assignments)")
+            }
+            if "briefing" not in role_assignment_columns:
+                connection.execute(
+                    "ALTER TABLE role_assignments "
+                    "ADD COLUMN briefing TEXT NOT NULL DEFAULT ''"
+                )
+            if "game_id" not in role_assignment_columns:
+                connection.execute(
+                    "ALTER TABLE role_assignments "
+                    "ADD COLUMN game_id TEXT NOT NULL DEFAULT ''"
+                )
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
@@ -131,6 +153,23 @@ class RoomStore:
         if room is None:
             raise RuntimeError("Створення кімнати не збереглось.")
         return room
+
+    def create_test_room(self, chat_id: int, host_id: int, player_limit: int) -> Room:
+        room = self.create_room(chat_id, host_id, player_limit)
+        self.add_player(
+            room.chat_id,
+            Player(user_id=host_id, name="Ведучий (ви)", username=None),
+        )
+        for index in range(1, player_limit):
+            self.add_player(
+                room.chat_id,
+                Player(
+                    user_id=-(1_000_000 + index),
+                    name=f"Тест-гравець {index}",
+                    username=None,
+                ),
+            )
+        return self.get_room(room.chat_id) or room
 
     def _require_open_room(
         self, connection: sqlite3.Connection, chat_id: int
@@ -219,6 +258,9 @@ class RoomStore:
             ):
                 raise ValueError("У цьому приватному чаті немає кімнати.")
             connection.execute(
+                "DELETE FROM role_assignments WHERE chat_id = ?", (chat_id,)
+            )
+            connection.execute(
                 "UPDATE rooms SET status = 'open' WHERE chat_id = ?", (chat_id,)
             )
         restarted_room = self.get_room(chat_id)
@@ -232,3 +274,43 @@ class RoomStore:
                 "DELETE FROM rooms WHERE chat_id = ?", (chat_id,)
             )
             return cursor.rowcount > 0
+
+    def set_role_assignments(
+        self, chat_id: int, game_id: str, assignments: list[tuple[int, str, str]]
+    ) -> None:
+        with self._connection() as connection:
+            connection.execute(
+                "DELETE FROM role_assignments WHERE chat_id = ?", (chat_id,)
+            )
+            connection.executemany(
+                """
+                INSERT INTO role_assignments (
+                    chat_id, user_id, role, briefing, game_id
+                )
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    (chat_id, user_id, role, briefing, game_id)
+                    for user_id, role, briefing in assignments
+                ),
+            )
+
+    def get_role_details(
+        self, chat_id: int, user_id: int, game_id: str
+    ) -> tuple[str, str] | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                """
+                SELECT role_assignments.role, role_assignments.briefing
+                FROM role_assignments
+                JOIN rooms ON rooms.chat_id = role_assignments.chat_id
+                WHERE role_assignments.user_id = ?
+                    AND role_assignments.chat_id = ?
+                    AND role_assignments.game_id = ?
+                    AND rooms.status = 'started'
+                    AND role_assignments.briefing != ''
+                LIMIT 1
+                """,
+                (user_id, chat_id, game_id),
+            ).fetchone()
+            return (row["role"], row["briefing"]) if row else None
