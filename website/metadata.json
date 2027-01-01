@@ -1,0 +1,6 @@
+{
+  "name": "TeamBot",
+  "description": "Open-source Telegram bot for organizing offline Secret Hitler games with private role dealing, party tickets, and zero-port self-hosting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
