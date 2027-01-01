@@ -4,10 +4,10 @@
 
 ## Run Locally
 
-**Prerequisites:**  Node.js
+**Prerequisites:** Bun
 
 
 1. Install dependencies:
-   `npm install`
+   `bun install`
 2. Run the app:
-   `npm run dev`
+   `bun run dev`
