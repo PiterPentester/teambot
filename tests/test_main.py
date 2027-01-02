@@ -406,6 +406,7 @@ def test_start_game_sends_role_details_and_party_ticket_with_hide_button(
 
     asyncio.run(start_game(update, context))
 
+    message.reply_text.assert_not_awaited()
     sent_messages = bot.send_message.await_args_list
     assert len(sent_messages) == 5
     assert store.get_role_messages(room.chat_id) == [
@@ -528,6 +529,7 @@ def test_close_room_button_requires_confirmation(tmp_path) -> None:
         data="host:close",
         answer=AsyncMock(),
         edit_message_text=AsyncMock(),
+        message=SimpleNamespace(delete=AsyncMock()),
     )
     update = SimpleNamespace(
         callback_query=query,
@@ -556,7 +558,8 @@ def test_close_room_button_requires_confirmation(tmp_path) -> None:
 
     context.bot.delete_message.assert_awaited_once_with(chat_id=456, message_id=789)
     assert store.get_room(room.chat_id) is None
-    query.edit_message_text.assert_awaited_once_with("Кімнату закрито, склад видалено.")
+    query.message.delete.assert_awaited_once()
+    query.edit_message_text.assert_not_awaited()
 
 
 def test_restart_deletes_role_messages_and_reports_failures(tmp_path) -> None:
@@ -616,6 +619,7 @@ def test_close_game_deletes_role_messages(tmp_path) -> None:
 
     bot.delete_message.assert_awaited_once_with(chat_id=456, message_id=101)
     assert store.get_room(room.chat_id) is None
+    message.reply_text.assert_not_awaited()
 
 
 def test_set_player_count_button_updates_room(tmp_path) -> None:

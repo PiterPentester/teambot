@@ -553,11 +553,10 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                 "відновіть доступ гравця до бота, потім використайте /restart і роздайте ролі знову."
             )
         return
-    await update.effective_message.reply_text(
-        "Тестові ролі роздано. Кнопка під повідомленням приховує роль і залишає партійний квиток."
-        if is_test_game
-        else "Ролі надіслано приватно. У гру можна грати офлайн."
-    )
+    if not is_test_game:
+        await update.effective_message.reply_text(
+            "Ролі надіслано приватно. У гру можна грати офлайн."
+        )
 
 
 async def toggle_role_visibility(
@@ -656,11 +655,8 @@ async def close_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if not allowed or room is None:
         return
     store = context.application.bot_data["room_store"]
-    failed_count = await cleanup_role_messages(room.chat_id, context, store)
+    await cleanup_role_messages(room.chat_id, context, store)
     store.close_room(room.chat_id)
-    await update.effective_message.reply_text(
-        f"Кімнату закрито, склад видалено.{cleanup_warning(failed_count)}"
-    )
 
 
 async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -714,11 +710,10 @@ async def host_controls(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             )
         elif action == "close:confirm":
             store = context.application.bot_data["room_store"]
-            failed_count = await cleanup_role_messages(room.chat_id, context, store)
+            await cleanup_role_messages(room.chat_id, context, store)
             store.close_room(room.chat_id)
-            await query.edit_message_text(
-                f"Кімнату закрито, склад видалено.{cleanup_warning(failed_count)}"
-            )
+            if query.message is not None:
+                await query.message.delete()
         else:
             bot_user = await context.bot.get_me()
             text = (
