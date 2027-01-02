@@ -44,7 +44,7 @@ def private_role_briefing(
             if index != player_index and teammate_role in (FASCIST, HITLER)
         ]
         message += (
-            " Ваша команда фашистів, включно з Гітлером: " + ", ".join(team) + "."
+            " Ваша команда фашистів, включно з Гітлером:\n• " + "\n• ".join(team) + "."
         )
     elif role == HITLER and len(roles) > 6:
         message += " Фашисти знають, хто ви, але ви не знаєте їхніх ідентичностей."
@@ -54,7 +54,7 @@ def private_role_briefing(
             for name, teammate_role in zip(player_names, roles)
             if teammate_role == FASCIST
         ]
-        message += " Ваші товариші-фашисти: " + ", ".join(fascists) + "."
+        message += " Ваші товариші-фашисти:\n• " + "\n• ".join(fascists) + "."
     return message
 
 

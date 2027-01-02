@@ -86,8 +86,13 @@ def test_fascist_and_hitler_know_their_teammates_in_small_games(
     hitler_briefing = private_role_briefing(roles, names, 1)
 
     assert "Player 1 (Гітлер)" in fascist_briefing
+    assert (
+        "Ваша команда фашистів, включно з Гітлером:\n• Player 1 (Гітлер)."
+        in fascist_briefing
+    )
     assert "Ваші товариші-фашисти" in hitler_briefing
     assert "Player 0" in hitler_briefing
+    assert "Ваші товариші-фашисти:\n• Player 0." in hitler_briefing
 
 
 @pytest.mark.parametrize("player_count", [7, 10])
@@ -103,6 +108,10 @@ def test_fascists_know_hitler_but_hitler_does_not_know_fascists_in_large_games(
 
     assert "Player 1" in first_fascist
     assert "Player 2 (Гітлер)" in first_fascist
+    assert (
+        "Ваша команда фашистів, включно з Гітлером:\n• Player 1\n• Player 2 (Гітлер)."
+        in first_fascist
+    )
     assert "Player 0" in second_fascist
     assert "Player 2" in second_fascist
     assert "не знаєте їхніх ідентичностей" in hitler
