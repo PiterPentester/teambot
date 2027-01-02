@@ -27,6 +27,17 @@ from roles import (
 from room_store import Player, RoomStore
 
 
+def test_player_display_name_includes_name_username_and_id() -> None:
+    assert (
+        Player(user_id=123, name="Іван Петренко", username="ivan").display_name
+        == "Іван Петренко (@ivan, ID: 123)"
+    )
+    assert (
+        Player(user_id=456, name="Користувач 456", username=None).display_name
+        == "Користувач 456 (ID: 456)"
+    )
+
+
 @pytest.mark.parametrize(
     ("player_count", "fascist_count"),
     [
@@ -562,7 +573,7 @@ def test_close_room_button_requires_confirmation(tmp_path) -> None:
     query.edit_message_text.assert_not_awaited()
 
 
-def test_restart_deletes_role_messages_and_reports_failures(tmp_path) -> None:
+def test_restart_deletes_role_messages_without_status_message(tmp_path) -> None:
     store = RoomStore(tmp_path / "rooms.sqlite3")
     room = store.create_room(chat_id=123, host_id=123, player_limit=5)
     store.add_role_message(room.chat_id, 456, 101)
@@ -593,10 +604,7 @@ def test_restart_deletes_role_messages_and_reports_failures(tmp_path) -> None:
     }
     assert store.get_role_messages(room.chat_id) == [(789, 102)]
     assert store.get_room(room.chat_id).status == "open"
-    assert (
-        "Не вдалося автоматично видалити повідомлень із ролями: 1"
-        in (message.reply_text.await_args.args[0])
-    )
+    message.reply_text.assert_not_awaited()
 
 
 def test_close_game_deletes_role_messages(tmp_path) -> None:

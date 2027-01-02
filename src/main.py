@@ -323,7 +323,7 @@ async def list_players(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await update.effective_message.reply_text("Ще жодного гравця не приєдналось.")
         return
     roster = "\n".join(
-        f"{index}. {player.display_name} (ID: {player.user_id})"
+        f"{index}. {player.display_name}"
         for index, player in enumerate(room.players, start=1)
     )
     await update.effective_message.reply_text(
@@ -470,9 +470,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.effective_message.reply_text(str(error))
         return
     roles = deal_roles(room.player_limit)
-    player_names = [
-        f"{player.display_name} (ID: {player.user_id})" for player in room.players
-    ]
+    player_names = [player.display_name for player in room.players]
     briefings = [
         private_role_briefing(roles, player_names, player_index)
         for player_index in range(room.player_limit)
@@ -639,13 +637,8 @@ async def restart_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     if not allowed or room is None:
         return
     store = context.application.bot_data["room_store"]
-    failed_count = await cleanup_role_messages(room.chat_id, context, store)
-    restarted = store.restart_game(room.chat_id)
-    await update.effective_message.reply_text(
-        f"Гру скинуто. Склад не змінено "
-        f"({len(restarted.players)}/{restarted.player_limit})."
-        f"{cleanup_warning(failed_count)}"
-    )
+    await cleanup_role_messages(room.chat_id, context, store)
+    store.restart_game(room.chat_id)
 
 
 async def close_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

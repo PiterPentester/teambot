@@ -24,7 +24,9 @@ class Player:
 
     @property
     def display_name(self) -> str:
-        return f"@{self.username}" if self.username else self.name
+        if self.username:
+            return f"{self.name} (@{self.username}, ID: {self.user_id})"
+        return f"{self.name} (ID: {self.user_id})"
 
 
 @dataclass(frozen=True)
